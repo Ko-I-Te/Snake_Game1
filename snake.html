@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>果園貪吃蛇</title>
+<meta name="claude:search" content="一款可穿牆的貪吃蛇遊戲：蛇碰到牆會從另一側出來，只有咬到自己才會死。場上有一般水果（長一節）與限時出現的金色超級水果（長兩節），蛇越長每次得分越高。深綠果園風格棋盤，支援方向鍵、WASD、滑動與螢幕方向鍵。Snake game with wrap-around walls and two fruit tiers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3efe2,#0f1a14);--ink:light-dark(#18241c,#eef3ea);--card:light-dark(#fffdf6,#16251c);--board:#1d3a2a;--board2:#204130;--red:#e23b3b;--gold:#f6b81c;--line:light-dark(#d9d2bd,#2a3d31)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 40px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.05;margin:0 0 4px;font-weight:900}
+.sub{margin:0 0 14px;opacity:.75}
+.hud{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.hud div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 14px;flex:1 1 90px}
+.hud small{display:block;font-size:13px;opacity:.7}
+.hud b{font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}
+.stage{position:relative;border-radius:18px;overflow:hidden;background:var(--board);box-shadow:0 10px 30px #0004;aspect-ratio:1;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+.over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0d1f15cc;color:#fff;text-align:center;padding:20px}
+.over[hidden]{display:none}
+.over h2{margin:0;font-size:clamp(28px,5vw,40px);line-height:1.1}
+.over p{margin:0;max-width:30ch}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;min-height:44px;padding:0 22px;cursor:pointer;background:var(--gold);color:#2a1d00}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.pad{display:none;grid-template-columns:repeat(3,64px);gap:8px;justify-content:center;margin-top:14px}
+.pad button{background:var(--card);color:var(--ink);border:1px solid var(--line);font-size:22px;padding:0}
+.pad .u{grid-column:2}.pad .l{grid-column:1;grid-row:2}.pad .d{grid-column:2;grid-row:2}.pad .r{grid-column:3;grid-row:2}
+@media(pointer:coarse){.pad{display:grid}}
+aside{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+aside h3{margin:0 0 10px;font-size:18px}
+.fruit{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.fruit svg{flex:none}
+.fruit p{margin:0;font-size:15px}
+ul{margin:0;padding-left:20px;font-size:15px}
+li{margin-bottom:4px}
+kbd{font:13px/1 system-ui;border:1px solid var(--line);border-radius:5px;padding:2px 5px}
+.ctl{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.ctl button{flex:1;background:transparent;border:1px solid var(--line);color:var(--ink)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<section>
+<h1>果園貪吃蛇</h1>
+<p class="sub">撞牆會穿到另一側，只有咬到自己才會結束。</p>
+<div class="hud">
+<div><small>分數</small><b id="score">0</b></div>
+<div><small>長度</small><b id="len">3</b></div>
+<div><small>最高分</small><b id="best">0</b></div>
+</div>
+<div class="stage" id="stage">
+<canvas id="cv"></canvas>
+<div class="over" id="over">
+<h2 id="ovT">準備開始</h2>
+<p id="ovP">用方向鍵、WASD、滑動或下方按鈕控制方向</p>
+<button id="go">開始遊戲</button>
+</div>
+</div>
+<div class="pad">
+<button class="u" data-d="0,-1" aria-label="上">▲</button>
+<button class="l" data-d="-1,0" aria-label="左">◀</button>
+<button class="d" data-d="0,1" aria-label="下">▼</button>
+<button class="r" data-d="1,0" aria-label="右">▶</button>
+</div>
+</section>
+<aside>
+<h3>水果等級</h3>
+<div class="fruit">
+<svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="22" r="13" fill="#e23b3b"/><path d="M20 9c3-4 8-4 9-2-3 2-6 3-9 2z" fill="#4caf50"/><circle cx="15" cy="17" r="3" fill="#fff6"/></svg>
+<p><b>第一級・一般水果</b><br>長 1 節尾巴<br>得分 = 10 + 目前長度</p>
+</div>
+<div class="fruit">
+<svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="none" stroke="#f6b81c" stroke-width="2" stroke-dasharray="4 3"/><path d="M20 6l4 9 10 1-7.5 6.5 2.3 9.8L20 27l-8.8 5.3 2.3-9.8L6 16l10-1z" fill="#f6b81c"/></svg>
+<p><b>第二級・超級水果</b><br>長 2 節尾巴，限時出現<br>得分 =（10 + 目前長度）× 2</p>
+</div>
+<h3>規則</h3>
+<ul>
+<li>蛇越長，每顆水果的分數越高</li>
+<li>碰到牆壁從對側穿出</li>
+<li>咬到自己的身體才會死亡</li>
+<li>每吃 5 顆水果速度加快一級</li>
+</ul>
+<h3 style="margin-top:14px">操作</h3>
+<ul>
+<li><kbd>↑↓←→</kbd> 或 <kbd>W A S D</kbd> 轉向</li>
+<li><kbd>空白鍵</kbd> 或 <kbd>P</kbd> 暫停／繼續</li>
+<li>手機：在棋盤上滑動或按方向鍵</li>
+</ul>
+<div class="ctl"><button id="pause">暫停</button><button id="restart">重新開始</button></div>
+</aside>
+</main>
+<script>
+{
+const N=20,cv=document.getElementById('cv'),cx=cv.getContext('2d'),$=i=>document.getElementById(i);
+const over=$('over'),ovT=$('ovT'),ovP=$('ovP'),goBtn=$('go');
+let S,best=0,timer=null,px=0;
+try{best=+localStorage.getItem('snakeBest')||0}catch(e){}
+$('best').textContent=best;
+
+function fresh(){return{snake:[{x:9,y:10},{x:8,y:10},{x:7,y:10}],dir:{x:1,y:0},queue:[],grow:0,score:0,eaten:0,food:null,sup:null,supTicks:0,state:'ready',tick:0}}
+
+function free(){
+  const occ=new Set(S.snake.map(p=>p.x+','+p.y));
+  if(S.food)occ.add(S.food.x+','+S.food.y);
+  if(S.sup)occ.add(S.sup.x+','+S.sup.y);
+  const c=[];for(let x=0;x<N;x++)for(let y=0;y<N;y++)if(!occ.has(x+','+y))c.push({x,y});
+  return c.length?c[Math.floor(Math.random()*c.length)]:null;
+}
+const speed=()=>Math.max(60,150-Math.floor(S.eaten/5)*10);
+
+function step(){
+  if(S.queue.length){const d=S.queue.shift();if(d.x!==-S.dir.x||d.y!==-S.dir.y)S.dir=d}
+  const h=S.snake[0],nh={x:(h.x+S.dir.x+N)%N,y:(h.y+S.dir.y+N)%N};
+  const body=S.grow>0?S.snake:S.snake.slice(0,-1);
+  if(body.some(p=>p.x===nh.x&&p.y===nh.y))return die();
+  S.snake.unshift(nh);
+  if(S.grow>0)S.grow--;else S.snake.pop();
+  S.tick++;
+  if(S.food&&nh.x===S.food.x&&nh.y===S.food.y){eat(1);S.food=free()}
+  if(S.sup&&nh.x===S.sup.x&&nh.y===S.sup.y){eat(2);S.sup=null}
+  if(S.sup&&--S.supTicks<=0)S.sup=null;
+  if(!S.sup&&S.eaten>0&&Math.random()<0.02){S.sup=free();S.supTicks=60}
+  hud();draw();
+  clearTimeout(timer);timer=setTimeout(step,speed());
+}
+function eat(g){
+  S.score+=g*(10+S.snake.length);S.grow+=g;S.eaten++;
+}
+function die(){
+  S.state='dead';clearTimeout(timer);
+  if(S.score>best){best=S.score;try{localStorage.setItem('snakeBest',best)}catch(e){}}
+  hud();draw();
+  show('咬到自己了！','本局得分 '+S.score+'，長度 '+S.snake.length,'再玩一次');
+}
+function show(t,p,b){ovT.textContent=t;ovP.textContent=p;goBtn.textContent=b;over.hidden=false;goBtn.focus()}
+function hud(){$('score').textContent=S.score;$('len').textContent=S.snake.length;$('best').textContent=best;$('pause').textContent=S.state==='paused'?'繼續':'暫停'}
+
+function start(){
+  if(S.state==='dead'||S.state==='ready'&&!S.food){S=fresh();S.food=free()}
+  S.state='run';over.hidden=true;hud();clearTimeout(timer);timer=setTimeout(step,speed());
+}
+function pause(){
+  if(S.state==='run'){S.state='paused';clearTimeout(timer);show('暫停中','按空白鍵或按鈕繼續','繼續')}
+  else if(S.state==='paused')start();
+  hud();
+}
+function turn(x,y){
+  if(S.state==='ready'||S.state==='dead')return;
+  if(S.state==='paused')start();
+  const last=S.queue[S.queue.length-1]||S.dir;
+  if((x!==last.x||y!==last.y)&&(x!==-last.x||y!==-last.y)&&S.queue.length<3)S.queue.push({x,y});
+}
+
+/* drawing */
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;px=cv.width/N;draw()}
+function rr(x,y,w,h,r){cx.beginPath();cx.roundRect(x,y,w,h,r);cx.fill()}
+function draw(){
+  if(!S||!px)return;
+  for(let x=0;x<N;x++)for(let y=0;y<N;y++){cx.fillStyle=(x+y)%2?'#1d3a2a':'#214332';cx.fillRect(x*px,y*px,px,px)}
+  if(S.food)apple(S.food);
+  if(S.sup)star(S.sup);
+  const L=S.snake.length;
+  S.snake.forEach((p,i)=>{
+    const t=i/Math.max(1,L-1),g=Math.round(200-t*70);
+    cx.fillStyle=i===0?'#9be15d':`rgb(${Math.round(90-t*30)},${g},${Math.round(70-t*20)})`;
+    const m=i===0?px*.04:px*.1;rr(p.x*px+m,p.y*px+m,px-2*m,px-2*m,px*.32);
+  });
+  const h=S.snake[0],d=S.dir,cxh=h.x*px+px/2,cyh=h.y*px+px/2;
+  [[-1],[1]].forEach(([s])=>{
+    const ex=cxh+d.x*px*.18+(-d.y)*s*px*.2,ey=cyh+d.y*px*.18+d.x*s*px*.2;
+    cx.fillStyle='#fff';cx.beginPath();cx.arc(ex,ey,px*.13,0,7);cx.fill();
+    cx.fillStyle='#10221a';cx.beginPath();cx.arc(ex+d.x*px*.04,ey+d.y*px*.04,px*.07,0,7);cx.fill();
+  });
+}
+function apple(f){
+  const x=f.x*px+px/2,y=f.y*px+px/2;
+  cx.fillStyle='#e23b3b';cx.beginPath();cx.arc(x,y+px*.05,px*.36,0,7);cx.fill();
+  cx.fillStyle='#ffffff66';cx.beginPath();cx.arc(x-px*.12,y-px*.06,px*.08,0,7);cx.fill();
+  cx.fillStyle='#5cbf4a';cx.beginPath();cx.ellipse(x+px*.12,y-px*.32,px*.14,px*.07,-.5,0,7);cx.fill();
+}
+function star(f){
+  const x=f.x*px+px/2,y=f.y*px+px/2,k=S.supTicks/60;
+  cx.strokeStyle='#f6b81c';cx.lineWidth=px*.08;cx.beginPath();cx.arc(x,y,px*.48,-Math.PI/2,-Math.PI/2+k*Math.PI*2);cx.stroke();
+  cx.fillStyle=S.supTicks<15&&S.tick%2?'#fff1c2':'#f6b81c';cx.beginPath();
+  for(let i=0;i<10;i++){const r=i%2?px*.17:px*.38,a=-Math.PI/2+i*Math.PI/5;cx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r)}
+  cx.closePath();cx.fill();
+}
+
+/* input */
+const keys={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0],W:[0,-1],S:[0,1],A:[-1,0],D:[1,0]};
+addEventListener('keydown',e=>{
+  if(keys[e.key]){e.preventDefault();turn(...keys[e.key])}
+  else if(e.key===' '||e.key==='p'||e.key==='P'){e.preventDefault();if(S.state==='ready'||S.state==='dead')start();else pause()}
+  else if(e.key==='Enter'&&!over.hidden){e.preventDefault();start()}
+});
+document.querySelectorAll('.pad button').forEach(b=>b.addEventListener('click',()=>turn(...b.dataset.d.split(',').map(Number))));
+let t0=null;const stage=$('stage');
+stage.addEventListener('pointerdown',e=>{t0={x:e.clientX,y:e.clientY}});
+stage.addEventListener('pointerup',e=>{if(!t0)return;const dx=e.clientX-t0.x,dy=e.clientY-t0.y;t0=null;if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;Math.abs(dx)>Math.abs(dy)?turn(Math.sign(dx),0):turn(0,Math.sign(dy))});
+goBtn.addEventListener('click',start);
+$('pause').addEventListener('click',()=>{if(S.state==='ready'||S.state==='dead')start();else pause()});
+$('restart').addEventListener('click',()=>{S=fresh();S.food=free();start()});
+const ro=new ResizeObserver(size);ro.observe(cv);
+
+/* keep the game across page updates */
+window.claude?.hot?.snapshot?.(()=>S);
+function boot(d){
+  if(d&&d.snake){S=d;if(S.state==='run'){S.state='paused';show('暫停中','按空白鍵或按鈕繼續','繼續')}}
+  else{S=fresh();S.food=free()}
+  hud();size();
+}
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>
